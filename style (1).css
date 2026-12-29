@@ -1,0 +1,33 @@
+:root{--sky:#dff1fb;--ink:#17324d;--leaf:#1f7a4d;--sun:#ffc53d;--brick:#c73e2c;--paper:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sky);color:var(--ink);font:16px/1.6 'Hind Siliguri',sans-serif}
+header{padding:12px 16px;background:var(--leaf);color:#fff;border-bottom:8px solid var(--sun)}
+h1{margin:0;font:800 2rem/1.3 'Baloo Da 2',sans-serif}
+header p{margin:0}
+h2{font:500 1.3rem 'Baloo Da 2',sans-serif;margin:8px 0 0}
+main{display:grid;grid-template-columns:3fr 2fr;gap:16px;padding:16px;max-width:1300px;margin:auto;align-items:start}
+.stage{position:sticky;top:8px;min-width:0}
+canvas{display:block;width:100%;aspect-ratio:16/9;background:#8fd0f4;border:4px solid var(--ink);border-radius:12px}
+#panel{background:var(--paper);padding:16px;border-radius:12px;display:grid;gap:12px;min-width:0}
+.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:8px}
+label{display:block;font-weight:600}
+textarea,input[type=number],input[type=file],input[type=range],select{display:block;width:100%;font:inherit}
+textarea,input[type=number],select{padding:8px;border:2px solid #9bb8cc;border-radius:8px}
+.row label{flex:1}
+fieldset{display:flex;gap:16px;border:2px solid #9bb8cc;border-radius:8px}
+input[type=color]{display:block;width:56px;height:40px}
+.check{font-weight:400}
+button,#dl{min-height:44px;padding:8px 16px;font:600 1rem 'Hind Siliguri',sans-serif;border:0;border-radius:8px;background:var(--ink);color:#fff;cursor:pointer;text-decoration:none}
+button.rec{background:var(--brick)}
+#dl{background:var(--leaf)}
+[hidden]{display:none!important}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+output{margin-left:auto;font-weight:600}
+#timeline{padding:0;margin:0;list-style:none}
+#timeline li{display:grid;grid-template-columns:1fr 70px 110px;gap:6px;padding:6px;border-left:6px solid #9bb8cc;margin-bottom:6px}
+#timeline li.on{border-color:var(--sun);background:#fff6dc}
+#timeline button{grid-column:1/-1;text-align:left;background:none;color:var(--ink);padding:0;min-height:36px}
+#timeline li span{align-self:center}
+@media(max-width:800px){main{grid-template-columns:1fr;padding:8px}.stage{background:var(--sky);z-index:2;padding-bottom:4px}}
+@media(max-height:600px){.stage{position:static}}

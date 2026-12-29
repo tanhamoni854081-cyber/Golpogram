@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>গল্পগ্রাম: থ্রিডি কার্টুন ভিডিও মেকার</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@500;800&family=Hind+Siliguri:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>গল্পগ্রাম</h1><p>গল্প লিখুন, গ্রামের কার্টুন বানান</p></header>
+<main>
+<section class="stage">
+  <canvas id="view" width="1280" height="720"></canvas>
+  <div class="row"><button id="play" disabled>চালান</button><button id="stop" disabled>থামিয়ে শুরুতে যান</button><output id="time">০:০০</output></div>
+  <input id="seek" type="range" min="0" max="90" step="0.1" value="0" aria-label="সময়রেখা" disabled>
+  <div class="row"><button id="exportBtn" class="rec" disabled>ভিডিও এক্সপোর্ট করুন</button><a id="dl" hidden>ভিডিও ডাউনলোড করুন</a></div>
+  <p id="status" role="status">থ্রিডি লোড হচ্ছে…</p>
+</section>
+<section id="panel">
+  <label>গল্প (প্রতি লাইনে একটি দৃশ্য)
+  <textarea id="story" rows="8">এক সকালে মিতু ঘুম থেকে উঠে গ্রামের পথে বের হলো।
+আহা, কী সুন্দর আকাশ! পাখিরা গান গাইছে।
+হাঁটতে হাঁটতে সে নিজের পাড়ার ঘরগুলো দেখল।
+নদীর ধারে এসে মিতু বলল, এই নদী আমার বন্ধু।
+সেতু পার হয়ে সে দাদুর বাড়ির দিকে চলল।
+আজকের দিনটা দারুণ কাটল। আবার দেখা হবে!</textarea></label>
+  <div class="row"><label>মোট সময় (সেকেন্ড)<input id="total" type="number" value="90" min="10" max="600"></label><button id="build" disabled>দৃশ্য তৈরি করুন</button></div>
+  <fieldset><legend>চরিত্র</legend>
+    <label>জামা<input type="color" id="shirt" value="#e8453c"></label>
+    <label>গায়ের রং<input type="color" id="skin" value="#d99a6c"></label>
+    <label>চুল<input type="color" id="hair" value="#24150f"></label>
+  </fieldset>
+  <label>ক্যামেরা<select id="cam"><option value="auto">স্বয়ংক্রিয়</option><option value="0">দূর থেকে</option><option value="1">পিছু নেওয়া</option><option value="2">কাছ থেকে</option><option value="3">ঘুরে দেখা</option></select></label>
+  <label class="check"><input type="checkbox" id="tts"> সংলাপ পড়ে শোনান (ভিডিও ফাইলে এই কণ্ঠ থাকবে না)</label>
+  <label>আবহ সংগীত<input type="file" id="music" accept="audio/*"></label>
+  <div class="row"><label>সংগীতের আওয়াজ<input type="range" id="vol" min="0" max="1" step="0.05" value="0.4"></label><button id="nomusic" disabled>সংগীত সরান</button></div>
+  <h2>দৃশ্যের তালিকা</h2>
+  <ol id="timeline"></ol>
+</section>
+</main>
+<script src="script.js"></script>
+</body>
+</html>
