@@ -36,7 +36,7 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const ball = r => new THREE.SphereGeometry(r, 24, 16);
 const cyl = (a, b, h, s = 12) => new THREE.CylinderGeometry(a, b, h, s);
 
-// গ্রামের পরিবেশ
+// গ্রাম: মাটি, রাস্তা, নদী, সেতু, ঘর, গাছ
 mesh(box(120, 1, 80), '#6fbf4a', 0, -0.5, 0);
 mesh(box(80, 0.06, 3), '#c9a06a', 0, 0.02, 0);
 const river = mesh(box(5, 0.04, 80), '#2f9fd6', 6, 0.02, 0);
@@ -62,7 +62,7 @@ for (let i = 0; i < 46; i++) {
   mesh(ball(1.1 + (i % 3) * 0.25), i % 2 ? '#2e8b47' : '#3da35d', x, 2.7, z);
 }
 
-// চরিত্র
+// একটিই চরিত্র, সব দৃশ্যে একই
 const hero = new THREE.Group();
 scene.add(hero);
 const shirt = mat($('shirt').value), skin = mat($('skin').value), hairMat = mat($('hair').value);
@@ -87,37 +87,222 @@ const legs = [limb(-0.22, 1, 0.85, mat('#24476b'), '#3a2a20'), limb(0.22, 1, 0.8
 [['shirt', shirt], ['skin', skin], ['hair', hairMat]].forEach(([id, m]) =>
   $(id).oninput = e => { m.color.set(e.target.value); draw(); });
 
-// স্বয়ংক্রিয় দৃশ্য নির্বাচন
+// দৃশ্য ও সময়রেখা
 let scenes = [], t = 0, total = 90, playing = false, last = 0, spoken = -1, current = -1;
-const sceneLooks = {
-  morning: { sky: '#9bd8ff', fog: '#9bd8ff', sun: '#fff1cf', power: 2.1 },
-  sky: { sky: '#79c9f4', fog: '#79c9f4', sun: '#fff8df', power: 2.3 },
-  river: { sky: '#8bc9e8', fog: '#8bc9e8', sun: '#fff0c8', power: 1.8 },
-  house: { sky: '#b5d5ec', fog: '#b5d5ec', sun: '#ffe3ad', power: 1.7 },
-  garden: { sky: '#a6d8a0', fog: '#a6d8a0', sun: '#fff0c8', power: 1.9 },
-  night: { sky: '#172b50', fog: '#172b50', sun: '#9bb9ed', power: 0.55 },
-  sunset: { sky: '#f2a477', fog: '#f2a477', sun: '#ffbd82', power: 1.25 },
-  village: { sky: '#8fd0f4', fog: '#8fd0f4', sun: '#fff1cf', power: 2 }
-};
-function detectScene(text) {
-  const s = text.toLowerCase();
-  if (/রাত|চাঁদ|তারা|অন্ধকার|নিশি/.test(s)) return 'night';
-  if (/সন্ধ্যা|সূর্যাস্ত|গোধূলি|বিকেল/.test(s)) return 'sunset';
-  if (/নদী|পুকুর|খাল|জল|নৌকা|ঘাট|সেতু|ব্রিজ/.test(s)) return 'river';
-  if (/বাড়ি|ঘর|দরজা|জানালা|পাড়া|গ্রাম/.test(s)) return 'house';
-  if (/বাগান|ফুল|গাছ|বন|পাখি|মাঠ/.test(s)) return 'garden';
-  if (/আকাশ|মেঘ|রোদ|সূর্য|সকাল|ভোর/.test(s)) return 'sky';
-  return 'village';
-}
-function applySceneLook(kind) {
-  const look = sceneLooks[kind] || sceneLooks.village;
-  scene.background.set(look.sky);
-  scene.fog.color.set(look.fog);
-  sun.color.set(look.sun);
-  sun.intensity = look.power;
-}
-  
 function layout() {
+  total = scenes.reduce((s, c) => s + c.dur, 0);
+  const share = c => c.act === 'walk' ? 1 : c.act === 'both' ? 0.5 : 0;
+  const secs = scenes.reduce((s, c) => s + c.dur * share(c), 0);
+  const speed = Math.min(2.2, 44 / (secs || 1));
+  let start = 0, x = -22;
+  for (const c of scenes) {
+    Object.assign(c, { start, x, walk: c.dur * share(c), dist: c.dur * share(c) * speed });
+    start += c.dur; x += c.dist;
+  }
+  $('seek').max = total;
+}
+function build() {
+  const lines = $('story').value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!lines.length) return say('আগে গল্পের অন্তত একটি লাইন লিখুন।');
+  halt();
+  const want = Math.min(600, Math.max(10, +$('total').value || 90));
+  const dur = Math.max(2, Math.round(want / lines.length * 10) / 10);
+  scenes = lines.map((text, i) => ({ text, dur, act: i === lines.length - 1 || i % 2 ? 'talk' : 'both' }));
+  $('timeline').replaceChildren(...scenes.map((c, i) => {
+    const li = document.createElement('li');
+    const go = document.createElement('button');
+    go.textContent = `দৃশ্য ${bn(i + 1)}: ${c.text}`;
+    go.onclick = () => { halt(); t = c.start + 0.01; draw(); };
+    const num = document.createElement('input');
+    Object.assign(num, { type: 'number', min: 2, max: 120, step: 0.5, value: c.dur, ariaLabel: 'দৃশ্যের সময়, সেকেন্ড' });
+    num.onchange = () => { c.dur = Math.min(120, Math.max(2, +num.value || c.dur)); num.value = c.dur; halt(); t = 0; layout(); draw(); };
+    const unit = document.createElement('span'); unit.textContent = 'সেকেন্ড';
+    const act = document.createElement('select');
+    act.ariaLabel = 'চরিত্রের কাজ';
+    act.innerHTML = '<option value="both">হাঁটা ও কথা</option><option value="walk">শুধু হাঁটা</option><option value="talk">শুধু কথা</option>';
+    act.value = c.act;
+    act.onchange = () => { c.act = act.value; halt(); layout(); draw(); };
+    li.append(go, num, unit, act);
+    return li;
+  }));
+  t = 0; layout(); draw();
+  say(`${bn(scenes.length)}টি দৃশ্য, মোট ${clock(total)} মিনিট তৈরি হয়েছে।`);
+}
+
+function subtitle(text, p) {
+  ctx.font = '600 38px "Hind Siliguri", sans-serif';
+  const lines = [''];
+  for (const w of text.split(/\s+/)) {
+    const next = (lines[lines.length - 1] + ' ' + w).trim();
+    if (ctx.measureText(next).width > 1120 && lines[lines.length - 1]) lines.push(w);
+    else lines[lines.length - 1] = next;
+  }
+  const page = Math.min(Math.ceil(lines.length / 2) - 1, Math.floor(p * Math.ceil(lines.length / 2)));
+  const show = lines.slice(page * 2, page * 2 + 2);
+  const top = 690 - show.length * 52;
+  ctx.fillStyle = 'rgba(10,30,50,.75)';
+  ctx.fillRect(50, top - 12, 1180, show.length * 52 + 24);
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  show.forEach((l, i) => ctx.fillText(l, 640, top + 26 + i * 52, 1150));
+}
+
+function draw() {
+  if (!scenes.length) return;
+  let i = scenes.findIndex(c => t < c.start + c.dur);
+  if (i < 0) i = scenes.length - 1;
+  const c = scenes[i], local = t - c.start, p = Math.min(1, local / c.dur);
+  const walking = local < c.walk;
+  const x = c.x + (c.walk ? c.dist * Math.min(1, local / c.walk) : 0);
+  const talking = !walking && local - c.walk < Math.max(2, c.text.length * 0.09);
+  hero.position.set(x, walking ? Math.abs(Math.sin(t * 6)) * 0.08 : 0.04, 0);
+  hero.rotation.y = walking ? Math.PI / 2 : 0;
+  const swing = walking ? Math.sin(t * 6) * 0.6 : 0;
+  legs[0].rotation.x = swing; legs[1].rotation.x = -swing;
+  arms[0].rotation.x = -swing; arms[1].rotation.x = swing;
+  arms[0].rotation.z = -0.12;
+  arms[1].rotation.z = talking ? 0.6 + Math.sin(t * 4) * 0.35 : 0.12;
+  head.rotation.x = talking ? Math.sin(t * 5) * 0.06 : 0;
+  mouth.scale.set(1, talking ? 0.2 + Math.abs(Math.sin(t * 11)) * 0.8 : 0.2, 0.35);
+  eyes.forEach(e => e.scale.y = t % 3.5 < 0.12 ? 0.1 : 1);
+  ripples.forEach((r, n) => r.position.z = ((n * 3 + t * 2) % 72) - 36);
+
+  const mode = $('cam').value === 'auto' ? i % 4 : +$('cam').value;
+  const a = Math.sin(p * Math.PI - Math.PI / 2) * 0.7;
+  const pos = [
+    [x + 3 - p * 6, 7, 18], [x - 5 + p * 2, 3.8, 9],
+    [x + 1 - p, 2.8, 6.5 - p * 1.5], [x + Math.sin(a) * 10, 4.5, Math.cos(a) * 10]
+  ][mode];
+  camera.position.set(...pos);
+  camera.lookAt(x, mode === 2 ? 1.9 : 1.6, 0);
+  renderer.render(scene, camera);
+  ctx.drawImage(renderer.domElement, 0, 0);
+  subtitle(c.text, p);
+
+  $('seek').value = t;
+  $('time').textContent = `${clock(t)} / ${clock(total)}`;
+  [...$('timeline').children].forEach((li, n) => li.classList.toggle('on', n === i));
+  current = i;
+}
+
+// সংগীত ও কণ্ঠ
+const song = new Audio(); song.loop = true;
+let audio, gain, dest, url;
+function initAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!audio && AC) {
+    audio = new AC();
+    gain = audio.createGain();
+    dest = audio.createMediaStreamDestination();
+    audio.createMediaElementSource(song).connect(gain);
+    gain.connect(audio.destination); gain.connect(dest);
+    gain.gain.value = +$('vol').value;
+  }
+  audio?.resume();
+}
+$('music').onchange = e => {
+  const file = e.target.files[0]; if (!file) return;
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(file);
+  initAudio(); song.src = url;
+  $('nomusic').disabled = false;
+  if (playing) song.play();
+  say('সংগীত যোগ হয়েছে: ' + file.name);
+};
+song.onerror = () => { if (url) say('এই অডিও ফাইলটি চলছে না। MP3 ফাইল দিয়ে দেখুন।'); };
+$('vol').oninput = () => { if (gain) gain.gain.value = +$('vol').value; else song.volume = +$('vol').value; };
+$('nomusic').onclick = () => {
+  song.pause(); URL.revokeObjectURL(url); url = null; song.removeAttribute('src');
+  $('music').value = ''; $('nomusic').disabled = true; say('সংগীত সরানো হয়েছে।');
+};
+function speak(text) {
+  if (!('speechSynthesis' in window)) return say('এই ব্রাউজারে কণ্ঠে পড়ার সুবিধা নেই।');
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'bn-BD';
+  const v = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('bn'));
+  if (v) u.voice = v; else say('বাংলা কণ্ঠ না শোনা গেলে ফোনের টেক্সট-টু-স্পিচ সেটিংসে বাংলা যোগ করুন।');
+  speechSynthesis.speak(u);
+}
+const hush = () => { window.speechSynthesis?.cancel(); spoken = -1; };
+$('tts').onchange = hush;
+
+// চালানো, থামানো
+function start() {
+  if (t >= total) t = 0;
+  initAudio();
+  playing = true; last = performance.now();
+  if (url) { if (song.duration) song.currentTime = t % song.duration; song.play().catch(() => say('সংগীত চালানো যায়নি।')); }
+  $('play').textContent = 'বিরতি';
+}
+function halt() {
+  playing = false; song.pause(); hush();
+  $('play').textContent = 'চালান';
+}
+function loop(now) {
+  if (playing) {
+    t = Math.min(total, t + Math.max(0, now - last) / 1000); last = now;
+    draw();
+    if ($('tts').checked && spoken !== current) { spoken = current; speak(scenes[current].text); }
+    if (t >= total) { halt(); if (recorder) recorder.stop(); }
+  }
+  requestAnimationFrame(loop);
+}
+$('play').onclick = () => playing ? halt() : start();
+$('stop').onclick = () => { halt(); t = 0; draw(); };
+$('seek').oninput = e => { halt(); t = +e.target.value; draw(); };
+$('cam').onchange = draw;
+$('build').onclick = build;
+
+// ভিডিও রেকর্ডিং
+let recorder = null, cancelled = false, videoUrl;
+const lock = on => {
+  document.querySelectorAll('#panel input,#panel select,#panel textarea,#panel button,#play,#stop,#seek').forEach(el => el.disabled = on);
+  $('nomusic').disabled = on || !url;
+};
+$('exportBtn').onclick = () => {
+  if (recorder) { cancelled = true; halt(); recorder.stop(); return; }
+  if (!out.captureStream || !window.MediaRecorder) return say('এই ব্রাউজারে রেকর্ড করা যায় না। Chrome ব্যবহার করুন।');
+  halt(); t = 0; initAudio(); draw();
+  const stream = out.captureStream(30);
+  if (url && dest) stream.addTrack(dest.stream.getAudioTracks()[0].clone());
+  const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find(m => MediaRecorder.isTypeSupported(m));
+  const chunks = [];
+  try { recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 5e6 }); }
+  catch (e) { return say('রেকর্ডার চালু হয়নি: ' + e.message); }
+  cancelled = false;
+  recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    stream.getTracks().forEach(track => track.stop());
+    recorder = null; lock(false);
+    $('exportBtn').textContent = 'ভিডিও এক্সপোর্ট করুন';
+    if (cancelled) return say('রেকর্ডিং বাতিল হয়েছে।');
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    const blob = new Blob(chunks, { type });
+    videoUrl = URL.createObjectURL(blob);
+    $('dl').href = videoUrl;
+    $('dl').download = 'golpogram.' + (type.includes('mp4') ? 'mp4' : 'webm');
+    $('dl').hidden = false;
+    say(`ভিডিও তৈরি (${bn((blob.size / 1e6).toFixed(1))} MB)। ডাউনলোড বোতাম চাপুন।`);
+  };
+  $('dl').hidden = true;
+  lock(true);
+  $('exportBtn').textContent = 'রেকর্ডিং বাতিল করুন';
+  recorder.start(1000);
+  start();
+  say(`রেকর্ড হচ্ছে, ${clock(total)} মিনিট লাগবে। এই পাতা খোলা রাখুন ও স্ক্রিন চালু রাখুন।`);
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (recorder?.state === 'recording') recorder.pause();
+    if (playing) halt();
+  } else if (recorder?.state === 'paused') { recorder.resume(); start(); }
+});
+
+await document.fonts.load('600 38px "Hind Siliguri"', 'অআ').catch(() => {});
+build();
+['play', 'stop', 'seek', 'build', 'exportBtn'].forEach(id => $(id).disabled = false);
+requestAnimationFrame(loop);
+})();function layout() {
   total = scenes.reduce((s, c) => s + c.dur, 0);
   const share = c => c.act === 'walk' ? 1 : c.act === 'both' ? 0.5 : 0;
   const secs = scenes.reduce((s, c) => s + c.dur * share(c), 0);
@@ -247,9 +432,7 @@ function draw() {
   $('time').textContent = `${clock(t)} / ${clock(total)}`;
   [...$('timeline').children].forEach((li, n) => li.classList.toggle('on', n === i));
   current = i;
-}
-
-const song = new Audio();
+}const song = new Audio();
 song.loop = true;
 let audio, gain, dest, url;
 
