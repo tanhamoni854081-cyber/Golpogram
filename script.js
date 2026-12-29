@@ -193,6 +193,14 @@ function build() {
       choose('act', 'কাজ', { talk: 'কথা', walk: 'হাঁটা', run: 'দৌড়', jump: 'লাফ', sit: 'বসা', sleep: 'ঘুম', dance: 'নাচ' }),
       choose('place', 'জায়গা', { village: 'গ্রাম', river: 'নদী', forest: 'বন', field: 'মাঠ', school: 'স্কুল', market: 'বাজার', home: 'ঘরের ভেতর' }),
       choose('time', 'সময়', { day: 'দিন', evening: 'সন্ধ্যা', night: 'রাত' }));
+    const mic = document.createElement('button'), pick = document.createElement('input');
+    mic.textContent = '🎙️ আমার গলা রেকর্ড';
+    mic.style.cssText = 'grid-column:1/-1;background:#c73e2c;color:#fff;text-align:center';
+    mic.onclick = () => record(c, mic);
+    Object.assign(pick, { type: 'file', accept: 'audio/*', ariaLabel: 'এই দৃশ্যের অডিও ফাইল' });
+    pick.style.gridColumn = '1/-1';
+    pick.onchange = () => pick.files[0] && useAudio(c, pick.files[0]);
+    li.append(mic, pick);
     return li;
   }));
   t = 0; layout(); draw();
@@ -317,16 +325,17 @@ const TTS = 'https://cdn.jsdelivr.net/npm/espeak-ng@1.0.2/dist/';
 let engine, wasm, voiceNode, job = 0;
 const cache = new Map();
 async function synthesize(text) {
-  if (cache.has(text)) return cache.get(text);
+  const voice = 'bn+' + $('voice').value, key = voice + text;
+  if (cache.has(key)) return cache.get(key);
   engine ||= (await import(TTS + 'espeak-ng.js')).default;
   if (!wasm) {
     const res = await fetch(TTS + 'espeak-ng.wasm');
     if (!res.ok) throw new Error(res.status);
     wasm = await res.arrayBuffer();
   }
-  const m = await engine({ wasmBinary: wasm, arguments: ['-v', 'bn', '-s', '135', '-p', '55', '-w', 'o.wav', text] });
+  const m = await engine({ wasmBinary: wasm, arguments: ['-v', voice, '-s', '128', '-w', 'o.wav', text] });
   const buffer = await audio.decodeAudioData(m.FS.readFile('o.wav').slice().buffer);
-  cache.set(text, buffer);
+  cache.set(key, buffer);
   return buffer;
 }
 const busy = on => ['play', 'stop', 'seek', 'build', 'exportBtn'].forEach(id => $(id).disabled = on);
@@ -338,7 +347,7 @@ async function makeVoices() {
     initAudio();
     for (let i = 0; i < list.length; i++) {
       say(`কণ্ঠ তৈরি হচ্ছে ${bn(i + 1)}/${bn(list.length)}। প্রথমবার প্রায় ১৮ MB নামবে।`);
-      list[i].voice = await synthesize(list[i].text);
+      list[i].voice = own.get(list[i].text) || await synthesize(list[i].text);
       if (mine !== job) return;
     }
     layout();
@@ -358,10 +367,101 @@ function playVoice(i, offset = 0) {
   voiceNode.connect(audio.destination); voiceNode.connect(dest);
   voiceNode.start(0, Math.max(0, offset));
 }
-const hush = () => { stopVoice(); spoken = -1; };
+const hush = () => { stopVoice(); spoken = -1; beat = -1; };
 $('tts').checked = true;
 $('tts').onchange = hush;
 $('tts').closest('label').lastChild.textContent = ' গল্পের কণ্ঠ (ভিডিওতেও থাকবে)';
+
+// নিজের গলা
+const own = new Map();
+let micRec = null;
+async function useAudio(c, blob) {
+  try {
+    initAudio();
+    const buffer = await audio.decodeAudioData(await blob.arrayBuffer());
+    halt(); own.set(c.text, buffer); c.voice = buffer; $('tts').checked = true;
+    layout();
+    [...$('timeline').children].forEach((li, i) => li.querySelector('input').value = scenes[i].dur);
+    t = c.start; draw(); say('আপনার অডিও এই দৃশ্যে যোগ হয়েছে। শুনতে "চালান" চাপুন।');
+  } catch (e) { say('অডিওটি পড়া যায়নি। অন্য ফাইল দিন বা আবার রেকর্ড করুন।'); }
+}
+async function record(c, button) {
+  if (micRec) return micRec.stop();
+  halt();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    micRec = new MediaRecorder(stream);
+    micRec.ondataavailable = e => chunks.push(e.data);
+    micRec.onstop = () => {
+      stream.getTracks().forEach(x => x.stop()); micRec = null; busy(false);
+      button.textContent = '🎙️ আবার রেকর্ড';
+      useAudio(c, new Blob(chunks));
+    };
+    micRec.start(); busy(true);
+    button.textContent = '⏹️ রেকর্ড শেষ করুন';
+    say('বলুন: ' + c.text);
+  } catch (e) { micRec = null; say('মাইক্রোফোন চালু হয়নি। ব্রাউজারে মাইকের অনুমতি দিন।'); }
+}
+
+// সাউন্ড ইফেক্ট ও অটো মিউজিক
+$('tts').closest('label').insertAdjacentHTML('afterend', '<label>ভয়েসের ধরন<select id="voice"><option value="f3">নারী কণ্ঠ</option><option value="f5">ছোট মেয়ে</option><option value="m3">পুরুষ কণ্ঠ</option></select></label><label class="check"><input type="checkbox" id="fx" checked> সাউন্ড ইফেক্ট</label><label class="check"><input type="checkbox" id="auto" checked> দৃশ্য অনুযায়ী অটো মিউজিক</label>');
+$('voice').onchange = () => { halt(); makeVoices(); };
+let beat = -1, noise;
+function envelope(vol, dur, when) {
+  const g = audio.createGain(), at = audio.currentTime + when;
+  g.gain.setValueAtTime(0.001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+  g.connect(audio.destination); g.connect(dest);
+  return [g, at];
+}
+function tone(from, to, dur, vol = 0.1, type = 'sine', when = 0) {
+  const [g, at] = envelope(vol, dur, when), o = audio.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(from, at);
+  o.frequency.exponentialRampToValueAtTime(to, at + dur);
+  o.connect(g); o.start(at); o.stop(at + dur);
+}
+function hiss(freq, dur, vol) {
+  if (!noise) {
+    noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const [g, at] = envelope(vol, dur, 0), src = audio.createBufferSource(), f = audio.createBiquadFilter();
+  src.buffer = noise; f.type = 'bandpass'; f.frequency.value = freq;
+  src.connect(f); f.connect(g); src.start(at); src.stop(at + dur);
+}
+function soundscape(c, time) {
+  if (!audio || !c) return;
+  const n = Math.floor(time * 4);
+  if (n === beat) return;
+  beat = n;
+  if ($('auto').checked && !url) {
+    const fast = c.act === 'run' || c.act === 'dance' || c.act === 'jump';
+    const calm = c.time === 'night' || c.act === 'sleep' || c.rainy;
+    const notes = c.who.includes('tiger') ? [110, 117, 110, 104] : calm ? [220, 262, 330, 262] : fast ? [392, 494, 587, 659] : [262, 330, 392, 440];
+    if (fast || n % (calm ? 4 : 2) === 0) {
+      const note = notes[(fast ? n : Math.floor(n / (calm ? 4 : 2))) % 4];
+      tone(note, note, fast ? 0.22 : calm ? 0.9 : 0.45, 0.05, 'triangle');
+    }
+  }
+  if (!$('fx').checked) return;
+  const local = time - c.start;
+  if (c.rainy) hiss(c.place === 'home' ? 700 : 3000, 0.35, 0.05);
+  if (c.place === 'river' && n % 3 === 0) hiss(500, 0.8, 0.07);
+  if (local < c.walk && n % (c.act === 'run' ? 1 : 2) === 0) hiss(250, 0.09, 0.25);
+  if (c.act === 'jump' && n % 3 === 0) tone(200, 700, 0.3);
+  if (c.time === 'night' && n % 3 === 0) for (let i = 0; i < 3; i++) tone(4200, 4200, 0.04, 0.02, 'sine', i * 0.07);
+  if (n % 12 === 1) {
+    if (c.who.includes('birds') || (c.time === 'day' && !c.rainy && c.place !== 'home')) for (let i = 0; i < 3; i++) tone(2200, 3400, 0.09, 0.04, 'sine', i * 0.13);
+    if (c.who.includes('dog')) { tone(500, 220, 0.14, 0.12, 'sawtooth'); tone(500, 220, 0.14, 0.12, 'sawtooth', 0.25); }
+    if (c.who.includes('cat')) tone(750, 500, 0.6, 0.07, 'triangle');
+    if (c.who.includes('cow')) tone(160, 110, 1.3, 0.12, 'sawtooth');
+    if (c.who.includes('tiger')) { tone(130, 55, 1.2, 0.18, 'sawtooth'); hiss(200, 1.2, 0.2); }
+  }
+}
 
 // চালানো, থামানো
 function start() {
@@ -382,6 +482,7 @@ function loop(now) {
     let next = Math.min(total, t + dt);
     t = next;
     draw();
+    soundscape(scenes[current], t);
     if ($('tts').checked && spoken !== current) { spoken = current; playVoice(current, t - scenes[current].start); }
     if (t >= total) { halt(); if (recorder) recorder.stop(); }
   }
