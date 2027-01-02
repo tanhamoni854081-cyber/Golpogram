@@ -85,7 +85,7 @@ function load(url, video, name) {
 }
 // চ্যানেলের ফাইল: editor.html-এর পাশে যে নামটি পাওয়া যায়
 const logo = new Image();
-const LOGOS = ['1000153534.png', 'logo.png'];
+const LOGOS = ['facebook-profile.png', 'logo.png'];
 logo.onerror = () => { if (LOGOS.length) logo.src = LOGOS.shift(); };
 logo.onload = () => { if (clips.length) draw(); };
 logo.src = LOGOS.shift();
@@ -109,8 +109,8 @@ $('files').onchange = async e => {
   try {
     const list = [];
     for (const f of e.target.files) list.push(await load(URL.createObjectURL(f), f.type.startsWith('video'), f.name));
-    intro ||= await first(['1000154228.mp4', 'intro.mp4']);
-    outro ||= await first(['1000154229.mp4', 'outro.mp4']);
+    intro ||= await first(['keno_emon_intro.mp4', 'intro.mp4']);
+    outro ||= await first(['keno_emon_ending.mp4', 'outro.mp4']);
     clips = list; arrange();
   } catch (err) { return say('এই ফাইলটি খোলা যায়নি: ' + err.message); }
   $('play').disabled = $('exp').disabled = $('vo').disabled = false;
